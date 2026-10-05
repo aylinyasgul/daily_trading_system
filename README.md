@@ -58,6 +58,28 @@ docs/
 - **SimFin** for financial data (bulk downloads + REST API)
 - **Streamlit** for the web application
 
+## Extension: Market Data Quality Checks (individual work)
+
+*Added by Aylin Yasgul after the group project, in `src/data_quality_checks.py`.*
+
+Runs the checks a market data team runs before prices feed downstream models: duplicate rows, missing values,
+missing trading days, inconsistent open/high/low/close, zero or negative volume, stale prices (3+ days unchanged),
+and abnormal jumps (beyond 5x the ticker's rolling 60-day volatility, separated from share-count changes that point to a corporate action).
+Writes `reports/data_quality_exceptions.csv` and a summary in `reports/data_quality_report.md`.
+
+On the raw SimFin sample in `data/` (54,999 records, 54 tickers, April 2020 to March 2025) it flagged
+**8,060 problem ticker-days**, mostly stale and zero-volume prices on thinly traded stocks:
+
+| Check | Records flagged | Tickers affected |
+|---|---:|---:|
+| Stale price (3+ days unchanged) | 7,705 | 34 |
+| Zero or negative volume | 2,996 | 17 |
+| Inconsistent open/high/low/close (incl. zero prices) | 966 | 3 |
+| Abnormal price jump | 249 | 50 |
+| Price jump with share count change | 1 | 1 |
+
+Run it with `python src/data_quality_checks.py`.
+
 ## Team
 
 - Martin Sebastian Schneider Vaquero
