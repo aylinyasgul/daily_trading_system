@@ -1,0 +1,4 @@
+# Skip the 434 MB raw price file when cloning; the app does not use it.
+# To get it (needed for the notebooks): git lfs pull --include="data/us-shareprices-daily.csv" --exclude=""
+[lfs]
+	fetchexclude = data/us-shareprices-daily.csv

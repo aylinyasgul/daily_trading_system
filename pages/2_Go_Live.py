@@ -7,7 +7,7 @@ import os
 
 # Add project root to path so we can import our modules
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from src.pysimfin import PySimFin
+from src.prices import FEATURE_COLUMNS, get_prices
 
 st.set_page_config(page_title="Go Live", page_icon="chart_with_upwards_trend", layout="wide")
 
@@ -99,10 +99,9 @@ with col3:
 
 
 @st.cache_data(ttl=300)
-def fetch_prices(ticker: str, start: str, end: str) -> pl.DataFrame:
-    """Fetch share prices from SimFin API (cached for 5 minutes)."""
-    client = PySimFin()
-    return client.get_share_prices(ticker, start, end)
+def fetch_prices(ticker: str, start: str, end: str) -> tuple[pl.DataFrame, bool]:
+    """Fetch share prices, live if possible (cached for 5 minutes)."""
+    return get_prices(ticker, start, end)
 
 
 def apply_etl(df: pl.DataFrame) -> pl.DataFrame:
@@ -157,7 +156,13 @@ def apply_etl(df: pl.DataFrame) -> pl.DataFrame:
 if st.button("Fetch Data and Predict", type="primary"):
     with st.spinner("Fetching data from SimFin..."):
         try:
-            raw_prices = fetch_prices(ticker, str(start_date), str(end_date))
+            raw_prices, is_live = fetch_prices(ticker, str(start_date), str(end_date))
+            if not is_live:
+                st.info(
+                    "Live SimFin data is unavailable right now, so this prediction uses "
+                    f"saved historical prices from {raw_prices['Date'].min()} to "
+                    f"{raw_prices['Date'].max()}."
+                )
 
             # Price chart
             st.markdown(f'<h2 class="section-header">{ticker}: Historical Prices</h2>', unsafe_allow_html=True)
@@ -181,8 +186,8 @@ if st.button("Fetch Data and Predict", type="primary"):
                 )
                 model = joblib.load(model_path)
 
-                feature_cols = [c for c in transformed.columns if c not in ["Date", "target"]]
-                latest = transformed.select(feature_cols).tail(1).to_numpy()
+                # Models expect the column order used in training, whatever order the API returns
+                latest = transformed.select(FEATURE_COLUMNS).tail(1).to_numpy()
                 prediction = model.predict(latest)[0]
                 probability = model.predict_proba(latest)[0]
                 confidence = int(max(probability) * 100)
@@ -235,7 +240,7 @@ if st.button("Fetch Data and Predict", type="primary"):
                     """, unsafe_allow_html=True)
 
                 # Raw data
-                st.markdown(f'<h2 class="section-header">Raw Data (from API)</h2>', unsafe_allow_html=True)
+                st.markdown(f'<h2 class="section-header">Raw Data</h2>', unsafe_allow_html=True)
                 raw_display = raw_prices.with_columns(pl.col("Date").str.to_date("%Y-%m-%d").cast(pl.Utf8)).to_pandas()
                 st.dataframe(raw_display, height=300, use_container_width=True)
 

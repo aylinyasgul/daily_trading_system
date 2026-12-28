@@ -28,6 +28,7 @@ pages/
   3_Backtesting.py       # Trading strategy backtest page
 src/
   pysimfin.py            # SimFin API wrapper (PySimFin class)
+  prices.py              # Live prices, with saved prices as a fallback
   etl.py                 # Standalone ETL script
   train_model.py         # Model training script (LR + RF comparison)
 notebooks/
@@ -39,6 +40,7 @@ data/
   tickers_ml_ready/      # ML-ready Parquet files per ticker
   us-shareprices-daily.csv  # Raw SimFin bulk download (5 years of daily prices)
   us-companies.csv          # Company metadata from SimFin
+  app_prices.parquet        # Prices for the 5 supported tickers, used by the app
 docs/
   Executive_Summary.pdf  # Final executive summary with screenshots
 ```
@@ -50,6 +52,13 @@ docs/
 3. Install dependencies: `pip install -r requirements.txt`
 4. Add your SimFin API key to a `.env` file: `SIMFIN_API_KEY=your_key_here`
 5. Run the app: `streamlit run Home.py`
+
+The API key is optional. Without it, Go Live uses saved prices (to March 2025) and says so on the page; Backtesting never needs it.
+
+The 434 MB raw price file is skipped when cloning. To run the notebooks, download it with
+`git lfs pull --include="data/us-shareprices-daily.csv" --exclude=""`.
+
+Run the tests with `python -m pytest`.
 
 ## Tech Stack
 
