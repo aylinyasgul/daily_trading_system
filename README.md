@@ -15,7 +15,7 @@ This project implements a full end-to-end pipeline:
 
 ## Live Application
 
-**[greatassignment.streamlit.app](https://greatassignment.streamlit.app)**
+**[daily-trading-system.streamlit.app](https://daily-trading-system.streamlit.app)**
 
 ## Supported Tickers
 

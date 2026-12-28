@@ -30,9 +30,9 @@ sells one share. We compared that with putting $10,000 into the stock on day one
 st.altair_chart(returns_comparison(results), width="stretch")
 st.caption("April 2024 to March 2025, data the models never trained on. Trading costs are not included.")
 
-left, right, _ = st.columns([1, 1, 1.4])
-left.page_link("pages/3_Backtesting.py", label="Explore the backtest", icon=":material/show_chart:")
-right.page_link("pages/2_Go_Live.py", label="Predict the next day", icon=":material/online_prediction:")
+with st.container(horizontal=True, gap="medium"):
+    st.page_link("pages/3_Backtesting.py", label="Explore the backtest", icon=":material/show_chart:")
+    st.page_link("pages/2_Go_Live.py", label="Predict the next day", icon=":material/online_prediction:")
 
 st.divider()
 
