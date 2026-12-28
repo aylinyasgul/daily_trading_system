@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 
 # Add project root to path so we can import our modules
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from src.pysimfin import PySimFin
+from src.prices import load_bundled_prices
 
 st.set_page_config(page_title="Backtesting", page_icon="chart_with_upwards_trend", layout="wide")
 
@@ -121,17 +121,15 @@ if st.button("Run Backtest", type="primary"):
             split_idx = int(len(df) * 0.8)
             test_data = df.slice(split_idx)
 
-            # Fetch raw prices from SimFin API for actual dollar values
-            client = PySimFin()
-            start_date = str(test_data["Date"].min())
-            end_date = str(test_data["Date"].max())
-            raw_api = client.get_share_prices(ticker, start_date, end_date)
+            # Dollar prices for the test period. The period is fixed, so these ship
+            # with the repo and the backtest needs no API key.
             prices_raw = (
-                raw_api
-                .with_columns(pl.col("Date").str.to_date("%Y-%m-%d"))
+                load_bundled_prices(ticker)
+                .select([
+                    pl.col("Date").str.to_date("%Y-%m-%d"),
+                    pl.col("Adjusted Closing Price").alias("Price"),
+                ])
                 .sort("Date")
-                .rename({"Adjusted Closing Price": "Price"})
-                .select(["Date", "Price"])
             )
 
             # Generate predictions

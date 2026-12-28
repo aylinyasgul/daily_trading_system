@@ -15,3 +15,6 @@ __pycache__/
 
 # Internal team files (not part of deliverable)
 teammate_files/
+
+# Tests
+.pytest_cache/

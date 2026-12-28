@@ -59,7 +59,7 @@ class PySimFin:
         """
         self._rate_limit()
         url = f"{self.BASE_URL}/{endpoint}"
-        response = requests.get(url, headers=self.headers, params=params)
+        response = requests.get(url, headers=self.headers, params=params, timeout=20)
         response.raise_for_status()
         return response.json()
 
