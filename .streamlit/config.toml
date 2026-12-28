@@ -1,6 +1,19 @@
+[server]
+enableStaticServing = true
+
 [theme]
-primaryColor = "#1E90FF"
-backgroundColor = "#0E1117"
-secondaryBackgroundColor = "#1A1F2E"
-textColor = "#E8EDF3"
-font = "sans serif"
+base = "dark"
+primaryColor = "#4CC2E8"
+backgroundColor = "#101C2E"
+secondaryBackgroundColor = "#1B2B43"
+textColor = "#E8EEF6"
+linkColor = "#7DD3F0"
+borderColor = "#2E4362"
+baseRadius = "4px"
+font = "Red Hat Text, sans-serif"
+
+[[theme.fontFaces]]
+family = "Red Hat Text"
+url = "app/static/red-hat-text-latin-wght-normal.woff2"
+weight = "300 700"
+style = "normal"
