@@ -1,104 +1,14 @@
-import streamlit as st
-import polars as pl
-import joblib
 from datetime import date, timedelta
-import sys
-import os
 
-# Add project root to path so we can import our modules
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import polars as pl
+import streamlit as st
+
+from src.backtest import COMPANIES, load_model, run_backtest
+from src.charts import price_history
 from src.prices import FEATURE_COLUMNS, get_prices
 
-st.set_page_config(page_title="Go Live", page_icon="chart_with_upwards_trend", layout="wide")
 
-# Reuse blue theme CSS
-st.markdown("""
-<style>
-    [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #0a1628 0%, #1a2744 100%);
-    }
-    .main-title {
-        font-size: 2.8rem;
-        font-weight: 700;
-        background: linear-gradient(90deg, #1E90FF, #00BFFF, #87CEFA);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        padding: 1rem 0 0.5rem 0;
-    }
-    .prediction-up {
-        background: linear-gradient(135deg, #0a2e1a 0%, #1a4430 100%);
-        border: 1px solid #00FF8840;
-        border-radius: 12px;
-        padding: 1.5rem;
-        text-align: center;
-    }
-    .prediction-up h2 {
-        color: #00FF88;
-        margin: 0;
-    }
-    .prediction-down {
-        background: linear-gradient(135deg, #2e0a0a 0%, #441a1a 100%);
-        border: 1px solid #FF445540;
-        border-radius: 12px;
-        padding: 1.5rem;
-        text-align: center;
-    }
-    .prediction-down h2 {
-        color: #FF4455;
-        margin: 0;
-    }
-    .info-card {
-        background: linear-gradient(135deg, #1a2744 0%, #0f1a2e 100%);
-        border: 1px solid #1E90FF30;
-        border-radius: 12px;
-        padding: 1.2rem;
-        text-align: center;
-    }
-    .info-card h3 {
-        color: #1E90FF;
-        font-size: 0.9rem;
-        margin-bottom: 0.3rem;
-    }
-    .info-card p {
-        color: #E8EDF3;
-        font-size: 1.3rem;
-        font-weight: 600;
-        margin: 0;
-    }
-    .section-header {
-        color: #1E90FF;
-        padding-bottom: 0.3rem;
-        margin-top: 2.5rem;
-        margin-bottom: 1rem;
-    }
-
-    /* Clean dividers */
-    hr {
-        border: none;
-        border-top: 1px solid #1E90FF15;
-        margin: 2rem 0;
-    }
-</style>
-""", unsafe_allow_html=True)
-
-st.markdown('<div class="main-title">Go Live</div>', unsafe_allow_html=True)
-st.write("Fetch real-time data and generate next-day predictions.")
-
-st.markdown("---")
-
-TICKERS = ["MSFT", "GOOG", "AMZN", "TSLA", "NVDA"]
-
-# Controls
-col1, col2, col3 = st.columns([2, 1, 1])
-with col1:
-    ticker = st.selectbox("Select a company", TICKERS, index=TICKERS.index("TSLA"))
-with col2:
-    start_date = st.date_input("Start date", date.today() - timedelta(days=90))
-with col3:
-    end_date = st.date_input("End date", date.today())
-
-
-@st.cache_data(ttl=300)
+@st.cache_data(ttl=300, show_spinner="Getting the latest prices")
 def fetch_prices(ticker: str, start: str, end: str) -> tuple[pl.DataFrame, bool]:
     """Fetch share prices, live if possible (cached for 5 minutes)."""
     return get_prices(ticker, start, end)
@@ -153,114 +63,56 @@ def apply_etl(df: pl.DataFrame) -> pl.DataFrame:
     return df
 
 
-if st.button("Fetch Data and Predict", type="primary"):
-    with st.spinner("Fetching data from SimFin..."):
-        try:
-            raw_prices, is_live = fetch_prices(ticker, str(start_date), str(end_date))
-            if not is_live:
-                st.info(
-                    "Live SimFin data is unavailable right now, so this prediction uses "
-                    f"saved historical prices from {raw_prices['Date'].min()} to "
-                    f"{raw_prices['Date'].max()}."
-                )
+st.title("Next-day prediction")
 
-            # Price chart
-            st.markdown(f'<h2 class="section-header">{ticker}: Historical Prices</h2>', unsafe_allow_html=True)
-            chart_data = raw_prices.select([
-                pl.col("Date").str.to_date("%Y-%m-%d"),
-                pl.col("Adjusted Closing Price").cast(pl.Float64).alias("Close"),
-            ]).sort("Date")
-            st.line_chart(chart_data.to_pandas().set_index("Date")["Close"])
+pick, start_col, end_col = st.columns([2, 1, 1])
+ticker = pick.selectbox("Company", list(COMPANIES), index=list(COMPANIES).index("TSLA"),
+                        format_func=lambda t: f"{COMPANIES[t]} ({t})")
+start_date = start_col.date_input("Prices from", date.today() - timedelta(days=90))
+end_date = end_col.date_input("to", date.today())
+company = COMPANIES[ticker]
 
-            # Apply ETL
-            transformed = apply_etl(raw_prices)
+if start_date >= end_date:
+    st.warning("The start date must be before the end date.")
+    st.stop()
 
-            if transformed.is_empty():
-                st.warning("Not enough data after transformations. Try a wider date range.")
-            else:
-                # Load model and predict
-                model_path = os.path.join(
-                    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                    "models",
-                    f"{ticker.lower()}_best_model.joblib",
-                )
-                model = joblib.load(model_path)
+raw_prices, is_live = fetch_prices(ticker, str(start_date), str(end_date))
+transformed = apply_etl(raw_prices)
 
-                # Models expect the column order used in training, whatever order the API returns
-                latest = transformed.select(FEATURE_COLUMNS).tail(1).to_numpy()
-                prediction = model.predict(latest)[0]
-                probability = model.predict_proba(latest)[0]
-                confidence = int(max(probability) * 100)
-                model_type = type(model).__name__.replace("Classifier", "")
+if transformed.is_empty():
+    st.warning("The model needs at least 21 trading days of prices. Choose an earlier start date.")
+    st.stop()
 
-                latest_date = transformed["Date"].max()
+# Models expect the column order used in training, whatever order the API returns
+latest = transformed.select(FEATURE_COLUMNS).tail(1).to_numpy()
+model = load_model(ticker)
+goes_up = model.predict(latest)[0] == 1
+confidence = int(max(model.predict_proba(latest)[0]) * 100)
+model_name = {"LogisticRegression": "logistic regression",
+              "RandomForestClassifier": "random forest"}.get(type(model).__name__, "model")
 
-                # Info cards
-                st.markdown("---")
-                c1, c2, c3 = st.columns(3)
-                with c1:
-                    st.markdown(f"""
-                    <div class="info-card">
-                        <h3>Ticker</h3>
-                        <p>{ticker}</p>
-                    </div>
-                    """, unsafe_allow_html=True)
-                with c2:
-                    last_price = chart_data["Close"].to_list()[-1]
-                    st.markdown(f"""
-                    <div class="info-card">
-                        <h3>Latest Close</h3>
-                        <p>${last_price:.2f}</p>
-                    </div>
-                    """, unsafe_allow_html=True)
-                with c3:
-                    st.markdown(f"""
-                    <div class="info-card">
-                        <h3>Data Points</h3>
-                        <p>{len(chart_data)}</p>
-                    </div>
-                    """, unsafe_allow_html=True)
+closes = raw_prices.select(
+    pl.col("Date").str.to_date("%Y-%m-%d"),
+    pl.col("Adjusted Closing Price").cast(pl.Float64).alias("Close"),
+).sort("Date")
+last_day, last_close = closes.row(-1)
 
-                # Prediction display
-                st.markdown(f'<h2 class="section-header">Next-Day Prediction</h2>', unsafe_allow_html=True)
+st.html(f"""
+<p class="answer">{"▲" if goes_up else "▼"} {company} is more likely to {"rise" if goes_up else "fall"}
+on the {"next trading day" if is_live else f"trading day after {last_day:%-d %B %Y}"} ({confidence}%).</p>
+<p class="answer-detail">Based on the {last_day:%-d %B %Y} close of ${last_close:,.2f}, using
+{"live" if is_live else "saved"} prices. In the test year, this {model_name} model was right on
+{run_backtest(ticker).accuracy:.0f}% of days.</p>
+""")
+if not is_live:
+    st.info("Live SimFin prices are unavailable right now, so this uses the most recent saved prices.")
 
-                if prediction == 1:
-                    st.markdown(f"""
-                    <div class="prediction-up">
-                        <h2>UP after {latest_date} ({confidence}% confidence)</h2>
-                        <p style="color: #88DDAA;">The {model_type} model predicts {ticker} will increase in price.</p>
-                    </div>
-                    """, unsafe_allow_html=True)
-                else:
-                    st.markdown(f"""
-                    <div class="prediction-down">
-                        <h2>DOWN after {latest_date} ({confidence}% confidence)</h2>
-                        <p style="color: #DD8888;">The {model_type} model predicts {ticker} will decrease in price.</p>
-                    </div>
-                    """, unsafe_allow_html=True)
+st.altair_chart(price_history(closes), width="stretch")
 
-                # Raw data
-                st.markdown(f'<h2 class="section-header">Raw Data</h2>', unsafe_allow_html=True)
-                raw_display = raw_prices.with_columns(pl.col("Date").str.to_date("%Y-%m-%d").cast(pl.Utf8)).to_pandas()
-                st.dataframe(raw_display, height=300, use_container_width=True)
+with st.expander("Prices used"):
+    st.dataframe(raw_prices.sort("Date", descending=True).to_pandas(), hide_index=True, width="stretch")
+with st.expander("What the model sees"):
+    st.caption("The same prices with added signals, each scaled from 0 to 1. The first row is the day it predicts from.")
+    st.dataframe(transformed.sort("Date", descending=True).to_pandas(), hide_index=True, width="stretch")
 
-                # Transformed data
-                st.markdown(f'<h2 class="section-header">Transformed Data (after ETL & Normalization)</h2>', unsafe_allow_html=True)
-                display_df = (
-                    transformed
-                    .filter(~((pl.col("Close") == 0) & (pl.col("High") == 0)))
-                    .with_columns(pl.col("Date").cast(pl.Utf8))
-                    .select(
-                        [c for c in transformed.columns if c not in ["Dividend", "Shares Outstanding"]]
-                        + ["Dividend", "Shares Outstanding"]
-                    )
-                    .to_pandas()
-                )
-                st.dataframe(
-                    display_df,
-                    height=400,
-                    use_container_width=True,
-                )
-
-        except Exception as e:
-            st.error(f"Error: {e}")
+st.caption("A student project. Not investment advice.")

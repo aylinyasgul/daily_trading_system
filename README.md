@@ -2,6 +2,8 @@
 
 An ML-powered stock prediction system that fetches real-time data from SimFin and generates next-day price movement predictions.
 
+![The app overview: model strategy compared with buy and hold for five stocks](docs/app-screenshot.png)
+
 ## Overview
 
 This project implements a full end-to-end pipeline:
@@ -22,13 +24,16 @@ MSFT, GOOG, AMZN, TSLA, NVDA
 ## Project Structure
 
 ```
-Home.py                  # Streamlit entry point (Home page)
+Home.py                  # Streamlit entry point (page setup and navigation)
 pages/
+  1_Overview.py          # Results for all five stocks
   2_Go_Live.py           # Live prediction page
   3_Backtesting.py       # Trading strategy backtest page
 src/
   pysimfin.py            # SimFin API wrapper (PySimFin class)
   prices.py              # Live prices, with saved prices as a fallback
+  backtest.py            # Buy-and-sell simulation used by the app
+  charts.py              # Shared chart styling
   etl.py                 # Standalone ETL script
   train_model.py         # Model training script (LR + RF comparison)
 notebooks/
